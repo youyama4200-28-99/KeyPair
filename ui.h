@@ -1,0 +1,22 @@
+#define MAIN 101
+#define ICON_MAIN 102
+#define CAP 101
+#define TIP 102
+#define HINT 103
+#define AGAIN 104
+#define NAME 105
+#define STATUS 106
+#define PICK 107
+#define FIRST 108
+#define AUTO_BUTTON 108
+#define JIS_BUTTON 109
+#define US_BUTTON 110
+#define UNDO 111
+
+#define MSG_RETRY 16
+#define MSG_UNSUPPORTED 17
+#define MSG_SAVE_ERROR 18
+#define MSG_FIXED 19
+#define MSG_UNKNOWN 20
+#define MSG_VERIFY 21
+#define MSG_TIMEOUT 22

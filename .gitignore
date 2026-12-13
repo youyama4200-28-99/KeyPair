@@ -1,0 +1,11 @@
+build*/
+compat/
+*.exe
+*.obj
+*.res
+*.pdb
+*.ilk
+*.map
+*.zip
+kp-test-*/
+.vs/
