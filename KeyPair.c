@@ -5,13 +5,16 @@
 #include <cfgmgr32.h>
 #include <bcrypt.h>
 #include <ktmw32.h>
+#include <dwmapi.h>
+#include <roapi.h>
+#include <winstring.h>
+#include <windows.ui.viewmanagement.h>
 #include <initguid.h>
 #include <devpkey.h>
 #include <devguid.h>
 #include <stdarg.h>
 #include "ui.h"
 #define COUNT(a) (sizeof(a)/sizeof((a)[0]))
-static const WCHAR title[]=L"KeyPair Mini";
 /* All destinations are fixed arrays. Reject overflow without leaving a
    truncated path or message. The first source may be the destination. */
 static BOOL join(WCHAR *out,unsigned capacity,const WCHAR *part,...){
@@ -37,12 +40,23 @@ static BOOL starts(const WCHAR *s,const WCHAR *prefix){
 #include "settings.h"
 #include "devices.h"
 #include "history.h"
+#include "theme.h"
 
 static Device dev;
+static HWND mainWindow;
 static unsigned active=BAD,undo=BAD;
 static const WCHAR globalHint[]=L"日本語の設定で「接続済みキーボード レイアウトを使用する」を選び、再起動してください。";
+typedef struct {const WCHAR *text;BOOL question;} Notice;
+static INT_PTR CALLBACK dialog(HWND,UINT,WPARAM,LPARAM);
+static INT_PTR showNotice(HWND owner,const WCHAR *text,BOOL question){
+    Notice info={text,question};
+    return DialogBoxParamW(GetModuleHandleW(NULL),MAKEINTRESOURCEW(NOTICE),owner,dialog,(LPARAM)&info);
+}
+#ifndef TEST_BUILD
+#define prompt showNotice
+#endif
 static void alert(HWND w,const WCHAR *text){
-    MessageBoxW(w,text,title,MB_ICONWARNING|MB_SETFOREGROUND);
+    prompt(w,text,FALSE);
 }
 static BOOL ready(Device *d,unsigned before){
     static Device check;
@@ -61,7 +75,7 @@ static unsigned confirm(const WCHAR *args){
     describe(&dev);
     if(!JOIN(text,dev.name,L"\n",dev.id,L"\n\n",modes[before],L"  →  ",modes[after],
              L"\n\nこの入力元だけ変更しますか？"))return FAILED;
-    if(MessageBoxW(NULL,text,title,MB_YESNO|MB_DEFBUTTON2|MB_SETFOREGROUND|MB_ICONQUESTION)!=IDYES)return CANCELLED;
+    if(prompt(NULL,text,TRUE)!=IDYES)return CANCELLED;
     if(!ready(&dev,before))return STALE;
     if(!changeMode(dev.path,before,after))return FAILED;
     return currentMode(dev.path)==after?SAVED:UNCERTAIN;

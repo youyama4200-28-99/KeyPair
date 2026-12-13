@@ -5,7 +5,6 @@ static BOOL listening;
 static HANDLE origin;
 static DWORD originTime;
 static HFONT bold;
-static const COLORREF teal=RGB(0,105,99),ink=RGB(28,46,58),slate=RGB(76,97,108);
 /* A normal tap supplies two adjacent device headers. Rely only on these,
    never on a separate WM_KEYUP that may be consumed by a child or the IME.
    P is a suggested key so the user selects the typing interface. */
@@ -83,27 +82,62 @@ static void apply(HWND w,unsigned after){
     active=after;
     show(w,SELECTED,0);
     if(!saved)alert(w,L"配列は変更済みです。履歴の保存に失敗しました。");
-    MessageBoxW(w,L"同じ接続先につなぎ直してください。",title,MB_OK|MB_ICONINFORMATION);
+    alert(w,L"同じ接続先につなぎ直してください。");
+}
+/* Fit the notice to the wrapped device path and keep No as the default.
+   Confirmation requires an actual activation of the Yes button. */
+static void initNotice(HWND w,const Notice *info){
+    HWND label=GetDlgItem(w,BODY),no=GetDlgItem(w,IDNO),yes=GetDlgItem(w,IDYES);
+    RECT body,frame,client,units={10,10,62,20};
+    HDC dc=GetDC(label);
+    GetClientRect(label,&body);
+    int width=body.right;
+    HFONT old=SelectObject(dc,(HFONT)SendMessageW(w,WM_GETFONT,0,0));
+    int height=DrawTextW(dc,info->text,-1,&body,DT_CALCRECT|DT_EDITCONTROL|DT_WORDBREAK|DT_NOPREFIX);
+    SelectObject(dc,old);
+    ReleaseDC(label,dc);
+    if(!height || body.right>width){EndDialog(w,IDCANCEL);return;}
+    GetWindowRect(w,&frame);
+    GetClientRect(w,&client);
+    MapDialogRect(w,&units);
+    int y=height+2*units.top;
+    int change=y+units.bottom+units.top-client.bottom;
+    SetWindowPos(w,NULL,frame.left,frame.top-change/2,frame.right-frame.left,
+        frame.bottom-frame.top+change,SWP_NOZORDER|SWP_NOACTIVATE);
+    MoveWindow(label,units.left,units.top,width,height,FALSE);
+    SetWindowTextW(label,info->text);
+    int right=client.right-units.left-units.right;
+    MoveWindow(no,right,y,units.right,units.bottom,FALSE);
+    if(info->question)MoveWindow(yes,right-units.right-units.left/2,y,units.right,units.bottom,FALSE);
+    else{
+        ShowWindow(yes,SW_HIDE);
+        SetWindowTextW(no,L"OK");
+    }
+    SendMessageW(w,DM_SETDEFID,IDNO,0);
+    SetFocus(no);
+    SetForegroundWindow(w);
 }
 static void draw(const DRAWITEMSTRUCT *s){
     static WCHAR text[64];
     HDC dc=s->hDC;
     RECT r=s->rcItem;
     unsigned id=s->CtlID;
-    BOOL cap=id==CAP,option=id>=FIRST && id<=US_BUTTON;
-    BOOL selected=option && id-FIRST==active;
+    BOOL cap=id==CAP,option=(id>=FIRST && id<=US_BUTTON) || id==IDYES || id==IDNO;
+    BOOL selected=id==IDNO || (option && id-FIRST==active);
     BOOL pressed=(s->itemState&ODS_SELECTED)!=0;
-    COLORREF fg=cap||selected?RGB(255,255,255):option?ink:teal;
+    COLORREF fg=cap||selected?colors.onAccent:option?colors.buttonText:colors.link;
     int old=SaveDC(dc);
-    FillRect(dc,&r,GetSysColorBrush(COLOR_WINDOW));
+    FillRect(dc,&r,paper);
     if(option||cap){
-        int round=(r.bottom-r.top)/3;
-        COLORREF bg=selected||cap?teal:pressed?RGB(209,236,232):RGB(241,245,247);
+        /* RoundRect takes a diameter. At 100% scaling this gives 3 px corners. */
+        int round=(r.bottom-r.top+4)/9;
+        COLORREF bg=selected||cap?colors.accent:pressed?colors.pressed:colors.button;
         SelectObject(dc,GetStockObject(DC_BRUSH));
-        SelectObject(dc,GetStockObject(NULL_PEN));
+        SelectObject(dc,GetStockObject(colors.contrast?DC_PEN:NULL_PEN));
+        if(colors.contrast)SetDCPenColor(dc,colors.buttonText);
         SetDCBrushColor(dc,bg);
-        RoundRect(dc,r.left,r.top,r.right+1,r.bottom+1,round,round);
-    }else if(pressed)fg=ink;
+        RoundRect(dc,r.left,r.top,r.right,r.bottom,round,round);
+    }else if(pressed)fg=colors.text;
     SetBkMode(dc,TRANSPARENT);
     SetTextColor(dc,fg);
     SelectObject(dc,option||cap?bold:(HFONT)SendMessageW(s->hwndItem,WM_GETFONT,0,0));
@@ -118,8 +152,10 @@ static INT_PTR CALLBACK dialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     switch(msg){
     case WM_INITDIALOG:{
         LOGFONTW lf;
-        HICON icon=LoadIconW(GetModuleHandleW(NULL),MAKEINTRESOURCEW(ICON_MAIN));
-        SendMessageW(w,WM_SETICON,ICON_BIG,(LPARAM)icon);
+        if(!lp)mainWindow=w;
+        if(!mainWindow || w==mainWindow)winrt=SUCCEEDED(RoInitialize(RO_INIT_SINGLETHREADED));
+        refreshTheme(w);
+        if(lp){initNotice(w,(const Notice*)lp);return FALSE;}
         GetObjectW((HFONT)SendMessageW(w,WM_GETFONT,0,0),sizeof(lf),&lf);
         lf.lfWeight=FW_SEMIBOLD;
         lf.lfHeight=lf.lfHeight*4/3;
@@ -128,11 +164,18 @@ static INT_PTR CALLBACK dialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         show(w,WAITING,0);
         return FALSE;
     }
+    case WM_THEMECHANGED:
+    case WM_SYSCOLORCHANGE:
+    case WM_SETTINGCHANGE:
+    case WM_DWMCOLORIZATIONCOLORCHANGED:
+        refreshTheme(w);
+        break;
     case WM_ACTIVATE:
-        if(page==WAITING)listen(w,LOWORD(wp)!=WA_INACTIVE);
+        if(LOWORD(wp)!=WA_INACTIVE && paper)refreshTheme(w);
+        if(w==mainWindow && page==WAITING)listen(w,LOWORD(wp)!=WA_INACTIVE);
         break;
     case WM_TIMER:
-        if(page==WAITING && listening)show(w,IDLE,MSG_TIMEOUT);
+        if(w==mainWindow && page==WAITING && listening)show(w,IDLE,MSG_TIMEOUT);
         break;
     case WM_INPUT:
         if(listening && GET_RAWINPUT_CODE_WPARAM(wp)==RIM_INPUT && GetForegroundWindow()==w){
@@ -145,6 +188,12 @@ static INT_PTR CALLBACK dialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         return FALSE;
     case WM_COMMAND:{
         unsigned id=LOWORD(wp);
+        if(w!=mainWindow){
+            if(id==IDYES && HIWORD(wp)==BN_CLICKED && lp && (HWND)lp==GetDlgItem(w,IDYES) &&
+               IsWindowVisible((HWND)lp))EndDialog(w,IDYES);
+            else if(id==IDNO || id==IDCANCEL || id==IDOK)EndDialog(w,IDNO);
+            return TRUE;
+        }
         if(id==IDCANCEL){EndDialog(w,0);return TRUE;}
         if(HIWORD(wp)!=BN_CLICKED || !lp)return FALSE;
         if(id==PICK || id==AGAIN)show(w,WAITING,0);
@@ -153,12 +202,22 @@ static INT_PTR CALLBACK dialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         return TRUE;
     }
     case WM_DRAWITEM: draw((const DRAWITEMSTRUCT*)lp);return TRUE;
-    case WM_CTLCOLORDLG: return (INT_PTR)GetSysColorBrush(COLOR_WINDOW);
+    case WM_CTLCOLORDLG: return (INT_PTR)paper;
     case WM_CTLCOLORSTATIC:
-        SetTextColor((HDC)wp,GetDlgCtrlID((HWND)lp)==STATUS?slate:ink);
+        SetTextColor((HDC)wp,GetDlgCtrlID((HWND)lp)==STATUS?colors.secondary:colors.text);
         SetBkMode((HDC)wp,TRANSPARENT);
-        return (INT_PTR)GetSysColorBrush(COLOR_WINDOW);
-    case WM_DESTROY: listen(w,FALSE);DeleteObject(bold);break;
+        return (INT_PTR)paper;
+    case WM_DESTROY:
+        if(mainWindow && w!=mainWindow)break;
+        listen(w,FALSE);
+        DeleteObject(bold);
+        DeleteObject(paper);
+        paper=NULL;
+        if(glyph)DestroyIcon(glyph);
+        glyph=NULL;
+        if(winrt)RoUninitialize();
+        mainWindow=NULL;
+        break;
     }
     return FALSE;
 }

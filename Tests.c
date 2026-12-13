@@ -7,6 +7,7 @@
 #include <string.h>
 #include <strsafe.h>
 #include <stdlib.h>
+#include <math.h>
 #include <shellapi.h>
 
 static unsigned checks;
@@ -89,10 +90,15 @@ static BOOL noElevation(SHELLEXECUTEINFOW *p){
     CHECK(p->fMask&SEE_MASK_NOCLOSEPROCESS);
     elevations++;SetLastError(ERROR_CANCELLED);return FALSE;
 }
-static int answer=IDNO,asked;
-static int boxMock(HWND owner,const WCHAR *msg,const WCHAR *caption,UINT type){
-    CHECK(!owner && !lstrcmpW(caption,L"KeyPair Mini"));
-    CHECK((type&MB_TYPEMASK)==MB_YESNO && (type&MB_DEFMASK)==MB_DEFBUTTON2);
+static int answer=IDNO,asked,notices;
+static int boxMock(HWND owner,const WCHAR *msg,BOOL question){
+    if(!question){
+        CHECK(msg && *msg);
+        notices++;
+        return IDOK;
+    }
+    CHECK(!owner);
+    CHECK(!notices);
     CHECK(expectedId && wcsstr(msg,expectedId) && wcsstr(msg,L"→"));asked++;
     if(staleAtPrompt)realPair[0].err=ERROR_ACCESS_DENIED;
     return answer;
@@ -108,14 +114,72 @@ static int boxMock(HWND owner,const WCHAR *msg,const WCHAR *caption,UINT type){
 #define CreateTransaction(a,b,c,d,e,f,g) beginMock()
 #define SHGetFolderPathW dirMock
 #define ShellExecuteExW noElevation
-#define MessageBoxW boxMock
+#define prompt boxMock
 #include "KeyPair.c"
 #undef RegOpenKeyExW
 #undef CreateTransaction
 #undef RegOpenKeyTransactedW
 #undef CloseHandle
 #undef RegCloseKey
-#undef MessageBoxW
+#undef prompt
+
+/* Preview and contrast checks have no Windows settings side effects. */
+static unsigned sample;
+static void previewPalette(Palette *p){
+    if(sample==1)standardPalette(p,FALSE,RGB(0,103,192));
+    if(sample==2)standardPalette(p,TRUE,RGB(233,162,255));
+    if(sample==3){
+        p->window=p->button=p->pressed=p->onAccent=0;
+        p->text=p->secondary=p->buttonText=0xffffff;
+        p->accent=RGB(255,240,0);
+        p->link=RGB(64,255,255);
+        p->contrast=TRUE;p->dark=TRUE;
+    }
+}
+static double unitLight(unsigned byte){
+    double c=byte/255.0;
+    return c<=0.04045?c/12.92:pow((c+0.055)/1.055,2.4);
+}
+static double luma(COLORREF c){
+    return 0.2126*unitLight(GetRValue(c))+0.7152*unitLight(GetGValue(c))+0.0722*unitLight(GetBValue(c));
+}
+static double ratio(COLORREF a,COLORREF b){
+    double x=luma(a)+0.05,y=luma(b)+0.05;
+    return x>y?x/y:y/x;
+}
+static void themeTests(void){
+    Palette p;
+    BOOL dark=FALSE;
+    COLORREF accent=0;
+    winrt=SUCCEEDED(RoInitialize(RO_INIT_SINGLETHREADED));
+    CHECK(winrt && systemAccent(&dark,&accent));
+    readPalette(&p);
+    printf("Windows theme: %s, selected #%02X%02X%02X, accent text contrast %.2f\n",
+        p.contrast?"contrast":p.dark?"dark":"light",
+        GetRValue(p.accent),GetGValue(p.accent),GetBValue(p.accent),ratio(p.accent,p.onAccent));
+    if(!p.contrast)CHECK(dark==p.dark && ratio(p.accent,p.onAccent)>=4.5);
+    RoUninitialize();winrt=FALSE;
+    readPalette(&p);
+    CHECK(p.contrast && p.text==GetSysColor(COLOR_WINDOWTEXT) && p.window==GetSysColor(COLOR_WINDOW));
+    CHECK(p.accent==GetSysColor(COLOR_HIGHLIGHT) && p.onAccent==GetSysColor(COLOR_HIGHLIGHTTEXT));
+    double lowest=100;
+    unsigned palettes=0;
+    for(int mode=0;mode<=1;mode++){
+        standardPalette(&p,mode,mode?RGB(76,194,255):RGB(0,103,192));
+        CHECK(p.accent==(mode?RGB(76,194,255):RGB(0,103,192)));
+        CHECK(p.dark==mode && !p.contrast && ratio(p.window,p.text)>=4.5 && ratio(p.window,p.secondary)>=4.5);
+        CHECK(ratio(p.button,p.buttonText)>=4.5 && ratio(p.pressed,p.buttonText)>=4.5);
+        for(unsigned r=0;r<=255;r+=17)for(unsigned g=0;g<=255;g+=17)for(unsigned b=0;b<=255;b+=17){
+            standardPalette(&p,mode,RGB(r,g,b));
+            double a=ratio(p.accent,p.onAccent),link=ratio(p.window,p.link);
+            if(a<lowest)lowest=a;
+            if(link<lowest)lowest=link;
+            palettes++;
+        }
+    }
+    printf("Accent samples: %u, minimum contrast %.3f\n",palettes,lowest);
+    CHECK(lowest>=4.5 && palettes==8192);
+}
 
 static void setPair(unsigned m){
     stage=NORMAL;changed=0;committed=0;readError=0;
@@ -156,6 +220,9 @@ static void modesTest(void){
 static const WCHAR tokenA[]=L"0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF";
 static const WCHAR tokenB[]=L"0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDE0";
 static void boundaryTests(void){
+    alert(NULL,L"Test");
+    CHECK(notices==1 && asked==0);
+    notices=0;
     WCHAR s[5];
     CHECK(JOIN(s,L"a",L"",L"bc",L"d") && !lstrcmpW(s,L"abcd"));
     CHECK(!JOIN(s,s,L"e") && !s[0]);
@@ -270,6 +337,10 @@ static INT_PTR CALLBACK preview(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     if(msg==WM_INITDIALOG){
         dialog(w,msg,wp,lp);
         SetWindowTextW(w,L"KeyPair Mini  •  Preview");
+        HWND status=GetDlgItem(w,STATUS);
+        SetWindowLongPtrW(status,GWL_STYLE,GetWindowLongPtrW(status,GWL_STYLE)|SS_NOTIFY);
+        HWND name=GetDlgItem(w,NAME);
+        SetWindowLongPtrW(name,GWL_STYLE,GetWindowLongPtrW(name,GWL_STYLE)|SS_NOTIFY);
         StringCchCopyW(dev.name,COUNT(dev.name),L"USB Keyboard");
         StringCchCopyW(dev.token,COUNT(dev.token),tokenA);
         active=JIS;
@@ -279,6 +350,23 @@ static INT_PTR CALLBACK preview(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     }
     if(msg==WM_COMMAND && HIWORD(wp)==BN_CLICKED){
         unsigned id=LOWORD(wp);
+        if(id==NAME){
+            const WCHAR *example=sample==2?
+                L"USB Keyboard with a deliberately long product name for layout testing\n"
+                L"HID\\VID_0000&PID_0000&MI_00&Col01\\PREVIEW"
+                L"1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+                L"1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ&END"
+                L"\n\nJIS  →  US\n\nこの入力元だけ変更しますか？":
+                L"USB Keyboard\nHID\\VID_0000&PID_0000&MI_00&Col01\\PREVIEW&0000\n\nJIS  →  US\n\nこの入力元だけ変更しますか？";
+            if(showNotice(w,example,TRUE)==IDYES)
+                showNotice(w,L"プレビューです。設定は変更されません。",FALSE);
+            return TRUE;
+        }
+        if(id==STATUS){
+            sample=(sample+1)%4;
+            SendMessageW(w,WM_THEMECHANGED,0,0);
+            return TRUE;
+        }
         if(id==UNDO || (id>=FIRST && id<=US_BUTTON)){
             unsigned choice=(id==UNDO)?undo:id-FIRST;
             if(choice<BAD && choice!=active){
@@ -303,12 +391,12 @@ int wmain(int argc,WCHAR **argv){
     CHECK(SUCCEEDED(StringCchPrintfW(localRoot,COUNT(localRoot),L"%s\\kp-test-%lu",tmp,GetCurrentProcessId())));
     CHECK(CreateDirectoryW(localRoot,NULL));
 #ifdef PREVIEW_BUILD
-    boundaryTests();modesTest();historyTest();deviceTest();
+    themeTests();boundaryTests();modesTest();historyTest();deviceTest();
     DialogBoxParamW(GetModuleHandleW(NULL),MAKEINTRESOURCEW(MAIN),NULL,preview,0);
     CHECK(historyPath(tokenA));
     CHECK(DeleteFileW(file));CHECK(RemoveDirectoryW(dir));
 #else
-    if(argc==1){boundaryTests();modesTest();historyTest();deviceTest();}
+    if(argc==1){themeTests();boundaryTests();modesTest();historyTest();deviceTest();}
     else if(!lstrcmpW(argv[1],L"--preview")){
         DialogBoxParamW(GetModuleHandleW(NULL),MAKEINTRESOURCEW(MAIN),NULL,preview,0);
         CHECK(historyPath(tokenA));

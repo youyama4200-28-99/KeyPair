@@ -21,13 +21,13 @@ try {
     $out=(Resolve-Path -LiteralPath $OutDir).Path
     $old=@($env:INCLUDE,$env:LIB,$env:PATH)
     try {
-        $env:INCLUDE="$vc\include;$inc\um;$inc\shared;$inc\ucrt"
+        $env:INCLUDE="$vc\include;$inc\um;$inc\shared;$inc\ucrt;$inc\winrt"
         $env:LIB="$vc\lib\$Arch;$sdk\Lib\$ver\um\$Arch;$sdk\Lib\$ver\ucrt\$Arch"
         $env:PATH="$bin;$sdk\bin\$ver\x64;$env:PATH"
         & "$sdk\bin\$ver\x64\rc.exe" /nologo /c65001 /fo "$out\ui.res" ui.rc
         if($LASTEXITCODE){throw 'Resource build failed'}
         $cflags=@('/nologo','/W4','/WX','/utf-8','/GS','/guard:cf','/DUNICODE','/D_UNICODE','/D_WIN32_WINNT=0x0a00','/DWINVER=0x0a00','/DWIN32_LEAN_AND_MEAN')
-        $libs=@('kernel32.lib','advapi32.lib','user32.lib','gdi32.lib','cfgmgr32.lib','bcrypt.lib','shell32.lib','ktmw32.lib')
+        $libs=@('kernel32.lib','advapi32.lib','user32.lib','gdi32.lib','cfgmgr32.lib','bcrypt.lib','shell32.lib','ktmw32.lib','dwmapi.lib','runtimeobject.lib')
         $ldflags=@('/nologo',"/machine:$Arch",'/manifest:no','/dynamicbase','/nxcompat','/guard:cf','/cetcompat','/opt:ref,icf','/incremental:no')
         if($Arch -eq 'x64'){$ldflags+='/highentropyva'}else{$ldflags+='/safeseh'}
         & "$bin\cl.exe" @cflags /O1 /Os /GF /Gy /Gw /GL /Zl /c "/Fo$out\KeyPair.obj" KeyPair.c

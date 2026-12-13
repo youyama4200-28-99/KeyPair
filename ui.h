@@ -12,6 +12,8 @@
 #define JIS_BUTTON 109
 #define US_BUTTON 110
 #define UNDO 111
+#define NOTICE 112
+#define BODY 113
 
 #define MSG_RETRY 16
 #define MSG_UNSUPPORTED 17
