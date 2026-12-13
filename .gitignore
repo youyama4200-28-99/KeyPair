@@ -1,0 +1,13 @@
+*.exe
+*.pdb
+*.zip
+*.user
+*.log
+*.pending
+/.vs/
+/bin/
+/obj/
+/Initial.png
+/Selected.png
+/Change.png
+/test-*/
