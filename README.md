@@ -2,7 +2,7 @@
 
 Windows 11 で日本語配列（JIS）と英語配列（US）のキーボードを同時に使うためのツールです。設定したいキーボードの **P** を押して入力元を特定し、その機器の配列を指定します。入力言語を切り替える必要はありません。
 
-**[最新版の KeyPair.exe をダウンロード](https://github.com/youyama4200-28-99/KeyPair/releases/latest/download/KeyPair.exe)**　·　[リリースと SHA-256](https://github.com/youyama4200-28-99/KeyPair/releases)
+**[最新版の KeyPair.exe をダウンロード](https://github.com/youyama4200-28-99/KeyPair/releases/latest/download/KeyPair.exe)**　·　[リリースと SHA-256](https://github.com/youyama4200-28-99/KeyPair/releases)　·　[MIT License](LICENSE)
 
 Windows 11 x64 / .NET Framework 4.8 以降 / 日本語 UI。EXE 単体で動作し、インストールや常駐は不要です。実行ファイルは未署名です。設定の書き込みには管理者権限を使います。
 
@@ -59,3 +59,7 @@ Windows 11 x64 の PowerShell でリポジトリのルートから実行しま�
 ```
 
 通常のビルドは `KeyPair.exe` を生成します。`-Test` は接続機器を読み取り、メモリ上のテストデータで設定変更、復元、書き込み失敗時の処理を検証します。実機のレジストリは変更しません。テスト出力や生成された画面画像には機器の識別情報が含まれることがあります。共有前に確認してください。
+
+## ライセンス
+
+KeyPair のソースコードと配布版は [MIT License](LICENSE) で公開しています。個人・商用を問わず、利用、改変、再配布ができます。ソフトウェアの複製物または重要な部分を配布する際は、著作権表示と許諾文を含めてください。配布物に `LICENSE` を同梱すると簡単です。
