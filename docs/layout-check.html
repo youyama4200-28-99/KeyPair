@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-2dAhJyBEh74H2UC8Mi1z1XQtq83nyBMo0GEa+/WFiZQ='; style-src 'sha256-Jmvaq5lbPVEYN6Cz7bFUWJQlqYi7tDO12YjTtiICOGY='; base-uri 'none'; form-action 'none'">
+  <title>キーボード配列の確認 | KeyPair</title>
+  <!-- インラインの style または script を編集したら、タグ間の UTF-8 の SHA-256 を Base64 に変換し、上の CSP を更新する。 -->
+  <style>
+    :root {
+      color-scheme: light;
+      --navy: #172c3d;
+      --teal: #096c68;
+      --muted: #496070;
+      --line: #d2dde3;
+      --paper: #fff;
+      --background: #f3f6f8;
+      font: 100%/1.6 "Yu Gothic UI", "Hiragino Sans", Meiryo, system-ui, sans-serif;
+      background: var(--background);
+      color: var(--navy);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    body { margin: 0; }
+    h1, h2, h3, p { margin: 0; }
+    h2, h3 { line-height: 1.35; }
+
+    .wrap { max-inline-size: 65rem; margin-inline: auto; padding-inline: clamp(.75rem, 4vw, 2rem); }
+    .hero { padding-block: clamp(1.3rem, 4vw, 2.15rem); color: #fff; background: var(--navy); }
+    .brand { color: #a7dfd6; font-size: .9rem; font-weight: 750; letter-spacing: .06em; }
+    h1 { margin-block-start: .28rem; font-size: clamp(1.48rem, 5vw, 2.15rem); line-height: 1.3; }
+
+    main { padding-block: 1.35rem 2rem; }
+    .guide, .keyboard { border: 1px solid var(--line); border-radius: .9rem; background: var(--paper); }
+    .guide { padding: clamp(.85rem, 3vw, 1.3rem); margin-block-end: 1.45rem; }
+    h2 { font-size: 1.16rem; }
+    .steps { display: grid; gap: .65rem; margin: .7rem 0 0; padding-inline-start: 1.45rem; }
+    .steps li { padding-inline-start: .19rem; }
+    .steps li::marker { color: var(--teal); font-weight: 750; }
+    .steps strong { display: block; }
+    .steps p, .scope { color: var(--muted); font-size: .9rem; }
+    kbd {
+      display: inline-block;
+      padding-inline: .34em;
+      border: 1px solid #bacbd3;
+      border-block-end-width: 2px;
+      border-radius: .32rem;
+      background: var(--background);
+      color: var(--navy);
+      font: 700 .93em/1.45 Consolas, ui-monospace, monospace;
+      white-space: nowrap;
+    }
+
+    .comparison { margin-block-end: .7rem; }
+    .comparison p { margin-block-start: .15rem; color: var(--muted); font-size: .9rem; }
+    .keyboards { display: grid; gap: .85rem; }
+    .keyboard {
+      min-inline-size: 0;
+      display: flex;
+      flex-direction: column;
+      gap: .8rem;
+      padding: clamp(.8rem, 3vw, 1.25rem);
+    }
+    .keyboard h3 { padding-block-end: .65rem; border-block-end: 1px solid var(--line); font-size: 1.17rem; }
+    .keyboard h3 span { color: var(--teal); }
+    fieldset { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
+    legend { margin-block-end: .27rem; padding: 0; font-size: .94rem; font-weight: 700; }
+    .choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .35rem; }
+    .choices.layouts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    label {
+      display: grid;
+      grid-template-columns: auto auto;
+      justify-content: center;
+      align-items: center;
+      align-content: center;
+      column-gap: .28rem;
+      min-block-size: 2.85rem;
+      padding: .23rem .16rem;
+      border: 1px solid #9aafb9;
+      border-radius: .45rem;
+      font-size: .83rem;
+      cursor: pointer;
+      overflow-wrap: anywhere;
+    }
+    label:hover { border-color: var(--teal); }
+    label:has(input:checked) { border-color: var(--teal); background: #e8f7f3; }
+    input[type="radio"] { inline-size: 1rem; block-size: 1rem; margin: 0; accent-color: var(--teal); }
+    .glyph { font: 750 1.22rem/1 Consolas, ui-monospace, monospace; }
+    .glyph-name { grid-column: 1 / -1; color: var(--muted); text-align: center; font-size: .72rem; }
+    .other { font-weight: 650; }
+    .result {
+      flex: 1;
+      min-block-size: 5.35rem;
+      padding: .55rem .7rem;
+      border: 1px solid var(--line);
+      border-inline-start-width: .23rem;
+      border-radius: .44rem;
+      background: var(--background);
+      font-size: .88rem;
+    }
+    .result[data-state="match"] { border-color: #79b6a7; border-inline-start-color: var(--teal); background: #e8f7f3; }
+    .result[data-state="mismatch"], .result[data-state="inconclusive"] {
+      border-color: #d9bd80;
+      border-inline-start-color: #996800;
+      background: #fff7e5;
+    }
+    .result strong { display: block; margin-block-end: .12rem; }
+    button {
+      align-self: flex-end;
+      min-block-size: 2.75rem;
+      padding: .35rem .65rem;
+      border: 1px solid #9aafb9;
+      border-radius: .44rem;
+      background: var(--paper);
+      color: var(--teal);
+      font: inherit;
+      font-size: .84rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button:hover { border-color: var(--teal); background: #e8f7f3; }
+    :focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+    label:has(:focus-visible) { outline: 2px solid var(--teal); outline-offset: 2px; }
+    .scope { margin-block-start: .9rem; }
+    .script-required { margin-block: .65rem; padding: .65rem; border: 1px solid var(--line); }
+
+    @media (min-width: 45rem) {
+      .hero { padding-block: 1.15rem; }
+      .hero .wrap { display: flex; align-items: baseline; gap: 1rem; }
+      .brand { padding-inline-end: 1rem; border-inline-end: 1px solid #5d7886; }
+      h1 { margin-block-start: 0; }
+      main { padding-block-start: 1rem; }
+      .guide { margin-block-end: 1rem; padding-block: .85rem; }
+      .steps { grid-template-columns: .9fr 1fr 1.15fr; column-gap: 2.1rem; }
+      .comparison { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .85rem; }
+      .comparison p { margin-block-start: 0; }
+      .keyboards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .keyboard { padding-block: 1rem; gap: .65rem; }
+    }
+
+    @media (forced-colors: active) {
+      :focus-visible, label:has(:focus-visible) { outline-color: Highlight; }
+      label:has(input:checked) { border-color: Highlight; }
+    }
+  </style>
+</head>
+<body>
+  <header class="hero">
+    <div class="wrap">
+      <p class="brand">KeyPair</p>
+      <h1>キーボード配列の確認</h1>
+    </div>
+  </header>
+  <main class="wrap">
+    <section class="guide" aria-labelledby="guide-heading">
+      <h2 id="guide-heading">メモ帳での確認手順</h2>
+      <ol class="steps">
+        <li>
+          <strong>メモ帳を開く</strong>
+          <p>日本語 IME を英数（A）にします。</p>
+        </li>
+        <li>
+          <strong><kbd>Shift</kbd>＋<kbd>2</kbd> を押す</strong>
+          <p>上段の 2 を使い、記号を確認します。</p>
+        </li>
+        <li>
+          <strong><kbd>P</kbd> のすぐ右隣を押す</strong>
+          <p>Shift と 2 を両方離し、同じキーボードで P の右隣を押します。</p>
+        </li>
+      </ol>
+    </section>
+
+    <section id="manual">
+      <h2>入力結果を手動で比べる</h2>
+      <p class="script-required">選択式の判定には JavaScript が必要です。Shift＋2、P の右隣の順に、JIS は「&quot;」「@」、US は「@」「[」です。</p>
+    </section>
+
+    <section id="checker" aria-labelledby="check-heading" hidden>
+      <div class="comparison">
+        <h2 id="check-heading">入力結果を比べる</h2>
+        <p>メモ帳に出た記号を選びます。1 台だけでも確認できます。</p>
+      </div>
+      <div class="keyboards">
+        <form class="keyboard" id="keyboard-a" aria-labelledby="a-heading" autocomplete="off">
+          <h3 id="a-heading">キーボード <span>A</span></h3>
+          <fieldset>
+            <legend>希望配列</legend>
+            <div class="choices layouts">
+              <label><input type="radio" name="a-layout" value="jis"><span><b>JIS</b> 日本語配列</span></label>
+              <label><input type="radio" name="a-layout" value="us"><span><b>US</b> 英語配列</span></label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Shift＋2 の記号</legend>
+            <div class="choices">
+              <label><input type="radio" name="a-shift2" value="quote"><span class="glyph" aria-hidden="true">&quot;</span><span class="glyph-name">二重引用符</span></label>
+              <label><input type="radio" name="a-shift2" value="at"><span class="glyph" aria-hidden="true">@</span><span class="glyph-name">アットマーク</span></label>
+              <label><input type="radio" name="a-shift2" value="other"><span class="other">その他</span></label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>P の右隣の記号</legend>
+            <div class="choices">
+              <label><input type="radio" name="a-right-of-p" value="at"><span class="glyph" aria-hidden="true">@</span><span class="glyph-name">アットマーク</span></label>
+              <label><input type="radio" name="a-right-of-p" value="bracket"><span class="glyph" aria-hidden="true">[</span><span class="glyph-name">左角括弧</span></label>
+              <label><input type="radio" name="a-right-of-p" value="other"><span class="other">その他</span></label>
+            </div>
+          </fieldset>
+          <div class="result" id="a-result" data-state="pending" role="status" aria-label="キーボード A の判定" aria-atomic="true">
+            <strong>選択待ち</strong>
+            <p>希望配列と 2 つの記号を選ぶと、ここに判定が表示されます。</p>
+          </div>
+          <button type="reset" aria-label="キーボード A の選択をリセット">選択をリセット</button>
+        </form>
+
+        <form class="keyboard" id="keyboard-b" aria-labelledby="b-heading" autocomplete="off">
+          <h3 id="b-heading">キーボード <span>B</span></h3>
+          <fieldset>
+            <legend>希望配列</legend>
+            <div class="choices layouts">
+              <label><input type="radio" name="b-layout" value="jis"><span><b>JIS</b> 日本語配列</span></label>
+              <label><input type="radio" name="b-layout" value="us"><span><b>US</b> 英語配列</span></label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Shift＋2 の記号</legend>
+            <div class="choices">
+              <label><input type="radio" name="b-shift2" value="quote"><span class="glyph" aria-hidden="true">&quot;</span><span class="glyph-name">二重引用符</span></label>
+              <label><input type="radio" name="b-shift2" value="at"><span class="glyph" aria-hidden="true">@</span><span class="glyph-name">アットマーク</span></label>
+              <label><input type="radio" name="b-shift2" value="other"><span class="other">その他</span></label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>P の右隣の記号</legend>
+            <div class="choices">
+              <label><input type="radio" name="b-right-of-p" value="at"><span class="glyph" aria-hidden="true">@</span><span class="glyph-name">アットマーク</span></label>
+              <label><input type="radio" name="b-right-of-p" value="bracket"><span class="glyph" aria-hidden="true">[</span><span class="glyph-name">左角括弧</span></label>
+              <label><input type="radio" name="b-right-of-p" value="other"><span class="other">その他</span></label>
+            </div>
+          </fieldset>
+          <div class="result" id="b-result" data-state="pending" role="status" aria-label="キーボード B の判定" aria-atomic="true">
+            <strong>選択待ち</strong>
+            <p>希望配列と 2 つの記号を選ぶと、ここに判定が表示されます。</p>
+          </div>
+          <button type="reset" aria-label="キーボード B の選択をリセット">選択をリセット</button>
+        </form>
+      </div>
+      <p class="scope">表示は選んだ記号に基づきます。接続機器や Windows の設定は参照せず、選択結果も保存・送信しません。</p>
+    </section>
+  </main>
+  <script>
+    const symbolsByLayout = { JIS: '「"」「@」', US: '「@」「[」' };
+
+    for (const form of document.querySelectorAll('.keyboard')) {
+      const prefix = form.id === 'keyboard-a' ? 'a' : 'b';
+      const result = form.querySelector('.result');
+      const heading = result.querySelector('strong');
+      const detail = result.querySelector('p');
+      const pendingHeading = heading.textContent;
+      const pendingDetail = detail.textContent;
+
+      function showResult(state, title, message) {
+        result.dataset.state = state;
+        if (heading.textContent !== title) heading.textContent = title;
+        if (detail.textContent !== message) detail.textContent = message;
+      }
+
+      function updateResult() {
+        const desired = form.elements[`${prefix}-layout`].value.toUpperCase();
+        const shiftTwo = form.elements[`${prefix}-shift2`].value;
+        const rightOfP = form.elements[`${prefix}-right-of-p`].value;
+
+        if (!desired || !shiftTwo || !rightOfP) {
+          showResult('pending', pendingHeading, pendingDetail);
+          return;
+        }
+
+        let observed;
+        if (shiftTwo === 'quote' && rightOfP === 'at') observed = 'JIS';
+        if (shiftTwo === 'at' && rightOfP === 'bracket') observed = 'US';
+
+        if (!observed) {
+          showResult('inconclusive', '判定保留',
+            'メモ帳で IME が英数（A）か確認してください。同じキーボードで Shift＋2 を押し、両方を離してから P の右隣を押し直してください。');
+        } else if (desired === observed) {
+          showResult('match', '希望配列と一致', `入力は ${observed} 相当です。この確認では変更不要です。`);
+        } else {
+          showResult('mismatch', '希望配列と不一致',
+            `希望の ${desired} は${symbolsByLayout[desired]}、入力は${symbolsByLayout[observed]}で ${observed} 相当です。メモ帳で押し方を再確認し、差が続く場合は KeyPair の個別指定を確認してください。`);
+        }
+      }
+
+      form.addEventListener('change', updateResult);
+      form.addEventListener('reset', () => setTimeout(updateResult));
+      form.addEventListener('submit', (event) => event.preventDefault());
+      updateResult();
+    }
+    document.getElementById('manual').hidden = true;
+    document.getElementById('checker').hidden = false;
+  </script>
+</body>
+</html>
