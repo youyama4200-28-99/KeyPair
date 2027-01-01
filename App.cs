@@ -51,7 +51,7 @@ internal sealed class Screen {
     readonly History history=History.Local();
     Device selected;
     Mode current=Mode.Other,previous=Mode.Other;
-    bool listening,busy,automatic;
+    bool listening,busy,automatic,currentRead;
     DateTime until;
     IntPtr hwnd;
     HwndSource source;
@@ -59,6 +59,7 @@ internal sealed class Screen {
     Button B(string id){return C<Button>(id);}
     TextBlock T(string id){return C<TextBlock>(id);}
     RadioButton R(Mode m){return C<RadioButton>(m.ToString());}
+    bool Sharing {get{return C<Grid>("ShareStatus").Visibility==Visibility.Visible;}}
     static readonly Mode[] Options={Mode.Jis,Mode.Us,Mode.Default};
     public Screen(Window window) {
         w=window;
@@ -82,6 +83,8 @@ internal sealed class Screen {
         foreach(Mode mode in Options) R(mode).Checked+=delegate{Update();};
         B("Apply").Click+=delegate{Apply(Choice());};
         B("Undo").Click+=delegate{Apply(previous);};
+        B("ShareStatusButton").Click+=delegate{OpenShareStatus();};
+        B("CloseShareStatusButton").Click+=delegate{CloseShareStatus();};
         Status();
     }
     void Status(){
@@ -97,13 +100,43 @@ internal sealed class Screen {
         C<FrameworkElement>("Modes").IsEnabled=ok;
         B("Apply").IsEnabled=ok && Layout.Known(choice) && choice!=current;
         B("Undo").IsEnabled=ok && Layout.Known(previous);
-        B("Undo").ToolTip=Layout.Known(previous)?"戻す先  "+Layout.Label(previous):"このアプリでの前回の変更はありません。";
+        ((ToolTip)B("Undo").ToolTip).Content=Layout.Known(previous)?"戻す先  "+Layout.Label(previous):"このアプリでの前回の変更はありません。";
+        B("ShareStatusButton").IsEnabled=!busy;
         if(selected!=null && Layout.Known(current)) T("Note").Text=choice==current?
             "現在の個別設定が選択されています。変更したい配列を選んでください。":
             "変更内容　"+Layout.Label(current)+"   →   "+Layout.Label(choice)+"　　対象はこの入力元だけです。";
     }
+    void SetMainTooltipsVisible(bool visible){
+        foreach(var owner in new FrameworkElement[]{T("Name"),B("Undo")}) {
+            var tip=owner.ToolTip as ToolTip;
+            if(tip==null)continue;
+            tip.Visibility=visible?Visibility.Visible:Visibility.Collapsed;
+            if(!visible)tip.IsOpen=false;
+        }
+    }
+    void OpenShareStatus(){
+        if(listening||busy||Sharing)return;
+        var text=C<TextBox>("ShareStatusText");
+        text.Text=ShareStatus.Format(automatic,selected!=null,currentRead,current,Choice(),B("Undo").IsEnabled);
+        SetMainTooltipsVisible(false);
+        var main=C<ScrollViewer>("Main");
+        main.Visibility=Visibility.Collapsed;
+        main.IsEnabled=false;
+        C<Grid>("ShareStatus").Visibility=Visibility.Visible;
+        text.Focus();
+    }
+    void CloseShareStatus(){
+        if(!Sharing)return;
+        C<Grid>("ShareStatus").Visibility=Visibility.Collapsed;
+        C<TextBox>("ShareStatusText").Text="";
+        var main=C<ScrollViewer>("Main");
+        main.IsEnabled=true;
+        main.Visibility=Visibility.Visible;
+        SetMainTooltipsVisible(true);
+        B("ShareStatusButton").Focus();
+    }
     void Begin(){
-        if(busy||listening)return;
+        if(busy||listening||Sharing)return;
         Clear();
         if(!Devices.Listen(hwnd,true)){Error("入力元を確認できません。アプリを開き直してください。");return;}
         listening=true; until=DateTime.UtcNow.AddSeconds(30);
@@ -132,7 +165,7 @@ internal sealed class Screen {
         return IntPtr.Zero;
     }
     void Clear(){
-        selected=null;previous=current=Mode.Other;
+        selected=null;previous=current=Mode.Other;currentRead=false;
         foreach(var m in Options)R(m).IsChecked=false;
         T("Name").Text="キーボードを選んでください";T("Name").ToolTip=null;
         T("Path").Text="接続方式や USB ポートが変わったときは、もう一度選んでください。";
@@ -144,11 +177,12 @@ internal sealed class Screen {
     }
     internal void ShowDevice(Device d){
         Clear();selected=d;
-        T("Name").Text=d.Name;T("Name").ToolTip=d.Name;
+        T("Name").Text=d.Name;T("Name").ToolTip=new ToolTip{Content=d.Name};
         T("Port").Text=d.Location;T("Path").Text=d.Id;
         B("Pick").Content="キーボードを選び直す";
         T("Current").Text="個別設定を確認できません";
         current=Layout.Current(d);
+        currentRead=true;
         T("Current").Text="個別設定　"+Layout.Label(current);
         if(!Layout.Known(current)){T("Note").Text="既存の値が未対応の組み合わせです。上書きせずに停止しました。";Update();return;}
         R(current).IsChecked=true;
@@ -157,7 +191,7 @@ internal sealed class Screen {
     }
     void Error(string text){MessageBox.Show(w,text,Program.Title,MessageBoxButton.OK,MessageBoxImage.Warning);}
     async void Apply(Mode after){
-        if(busy||selected==null||!automatic||!Layout.Known(after)||after==current)return;
+        if(busy||Sharing||selected==null||!automatic||!Layout.Known(after)||after==current)return;
         Mode before=current;string id=selected.Id, path=null;
         string token=Layout.Token(id);bool changed=false;
         try{
