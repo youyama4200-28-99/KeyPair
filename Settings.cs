@@ -5,7 +5,6 @@ using System.IO;
 using Microsoft.Win32;
 
 namespace KeyPair {
-internal enum Mode { Default, Jis, Us, Other }
 internal interface IValues {
     int? Get(string name);
     void Set(string name,int? val);
